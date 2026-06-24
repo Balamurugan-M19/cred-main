@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+    <html lang="en">
+
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Contact Cred App</title>
+        <link rel="stylesheet" href="./index.css">
+        <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+        <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+        <script src="https://unpkg.com/babel-standalone@6/babel.min.js"></script>
+    </head>
+
+    <body>
+        <div id="root"></div>
+
+        <script type="text/babel">
+            const API_URL = 'http://localhost:5000/contacts';
+
+            function App() {
+                const [contacts, setContacts] = React.useState([]);
+                const [form, setForm] = React.useState({ name: '', email: '', phone: '' });
+                const [editingId, setEditingId] = React.useState(null);
+                const [loading, setLoading] = React.useState(false);
+                const [error, setError] = React.useState('');
+
+                React.useEffect(() => {
+                    loadContacts();
+                }, []);
+
+                async function loadContacts() {
+                    setLoading(true);
+                    setError('');
+                    try {
+                        const res = await fetch(API_URL);
+                        const data = await res.json();
+                        setContacts(data);
+                    } catch (err) {
+                        setError('Could not load contacts. Is the backend running?');
+                    } finally {
+                        setLoading(false);
+                    }
+                }
+
+                function handleChange(e) {
+                    const { name, value } = e.target;
+                    setForm((prev) => ({ ...prev, [name]: value }));
+                }
+
+                async function handleSubmit(e) {
+                    e.preventDefault();
+                    setError('');
+
+                    if (!form.name || !form.email || !form.phone) {
+                        setError('Please fill in all fields.');
+                        return;
+                    }
+
+                    try {
+                        const method = editingId ? 'PUT' : 'POST';
+                        const url = editingId ? `${API_URL}/${editingId}` : API_URL;
+                        const res = await fetch(url, {
+                            method,
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(form),
+                        });
+
+                        if (!res.ok) {
+                            throw new Error('Request failed');
+                        }
+
+                        const saved = await res.json();
+                        if (editingId) {
+                            setContacts((prev) =>
+                                prev.map((c) => (c.id === editingId ? saved : c))
+                            );
+                        } else {
+                            setContacts((prev) => [...prev, saved]);
+                        }
+                        resetForm();
+                    } catch (err) {
+                        setError('Save failed. Check backend connection.');
+                    }
+                }
+
+                function startEdit(contact) {
+                    setEditingId(contact.id);
+                    setForm({
+                        name: contact.name,
+                        email: contact.email,
+                        phone: contact.phone,
+                    });
+                }
+
+                async function handleDelete(id) {
+                    setError('');
+                    try {
+                        const res = await fetch(`${API_URL}/${id}`, { method: 'DELETE' });
+                        if (!res.ok) {
+                            throw new Error('Delete failed');
+                        }
+                        setContacts((prev) => prev.filter((c) => c.id !== id));
+                        if (editingId === id) {
+                            resetForm();
+                        }
+                    } catch (err) {
+                        setError('Delete failed. Check backend connection.');
+                    }
+                }
+
+                function resetForm() {
+                    setEditingId(null);
+                    setForm({ name: '', email: '', phone: '' });
+                }
+
+                return (
+                    <div className="page">
+                        <header>
+                            <h1>Contact Cred App</h1>
+                            <p>Simple create / read / update / delete demo.</p>
+                        </header>
+
+                        <section className="card">
+                            <h2>{editingId ? 'Update contact' : 'Add new contact'}</h2>
+                            <form onSubmit={handleSubmit} className="form">
+                                <label>
+                                    Name
+                                    <input
+                                        name="name"
+                                        value={form.name}
+                                        onChange={handleChange}
+                                        placeholder="Enter your name"
+                                    />
+                                </label>
+                                <label>
+                                    Email
+                                    <input
+                                        name="email"
+                                        value={form.email}
+                                        onChange={handleChange}
+                                        placeholder="Enter your email"
+                                        type="email"
+                                    />
+                                </label>
+                                <label>
+                                    Mobile
+                                    <input
+                                        name="phone"
+                                        value={form.phone}
+                                        onChange={handleChange}
+                                        placeholder="enter your mobile number"
+                                        type="tel"
+                                    />
+                                </label>
+                                <div className="actions">
+                                    <button type="submit">
+                                        {editingId ? 'Update' : 'Add'}
+                                    </button>
+                                    {editingId && (
+                                        <button type="button" className="secondary" onClick={resetForm}>
+                                            Cancel
+                                        </button>
+                                    )}
+                                </div>
+                            </form>
+                            {error && <p className="error">{error}</p>}
+                        </section>
+
+                        <section className="card">
+                            <div className="list-header">
+                                <h2>Saved contacts</h2>
+                                <button onClick={loadContacts} className="secondary">
+                                    Refresh
+                                </button>
+                            </div>
+                            {loading ? (
+                                <p>Loading...</p>
+                            ) : contacts.length === 0 ? (
+                                <p>No contacts yet.</p>
+                            ) : (
+                                <ul className="list">
+                                    {contacts.map((c) => (
+                                        <li key={c.id} className="list-item">
+                                            <div>
+                                                <strong>{c.name}</strong>
+                                                <div className="muted">{c.email}</div>
+                                                <div className="muted">{c.phone}</div>
+                                            </div>
+                                            <div className="item-actions">
+                                                <button onClick={() => startEdit(c)}>Edit</button>
+                                                <button
+                                                    className="danger"
+                                                    onClick={() => handleDelete(c.id)}
+                                                >
+                                                    Delete
+                                                </button>
+                                            </div>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </section>
+                    </div>
+                );
+            }
+
+            const root = ReactDOM.createRoot(document.getElementById('root'));
+            root.render(<App />);
+        </script>
+    </body>
+
+    </html>
